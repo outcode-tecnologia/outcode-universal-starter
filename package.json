@@ -1,0 +1,21 @@
+{
+  "name": "outcode-universal-starter",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "init": "bun run scripts/init.ts",
+    "dev": "bun --filter '@outcode/api' dev",
+    "typecheck": "bun --filter '*' typecheck",
+    "lint": "biome check .",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/bun": "latest",
+    "typescript": "^5.7.2"
+  }
+}
