@@ -142,33 +142,69 @@ const PROFILE_CONFIGS: Record<ProjectProfile, ProfileConfig> = {
   },
 };
 
-interface ParsedArgs {
+export interface ParsedArgs {
   name: string;
   profile: ProjectProfile;
   withAi: boolean;
+  dryRun: boolean;
+  force: boolean;
+  help: boolean;
 }
 
-function printUsage(): void {
+export interface InitPlan {
+  name: string;
+  profile: ProjectProfile;
+  includeAi: boolean;
+  dryRun: boolean;
+  toKeep: string[];
+  toRemove: string[];
+  toCreate: string[];
+}
+
+export class InitAlreadyInitializedError extends Error {
+  constructor(currentName: string) {
+    super(
+      `Projeto "${currentName}" já foi inicializado anteriormente. Use --dry-run para pré-visualizar ou --force para sobrescrever conscientemente.`,
+    );
+    this.name = 'InitAlreadyInitializedError';
+  }
+}
+
+export class InitArgumentError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InitArgumentError';
+  }
+}
+
+function getUsageText(): string {
   const profiles = Object.keys(PROFILE_CONFIGS).join(', ');
-  console.log(`
+  return `
 Uso:
-  bun run init --name <nome-do-projeto> --profile <perfil> [--with-ai]
+  bun run init --name <nome-do-projeto> --profile <perfil> [--with-ai] [--dry-run] [--force]
+
+Opções:
+  --with-ai   Preserva packages/ai no workspace
+  --dry-run   Mostra o plano de criação/remoção sem alterar nenhum arquivo
+  --force     Permite reinicializar um projeto já configurado preservando histórico do handoff
 
 Perfis disponíveis:
   ${profiles}
-`);
+`;
 }
 
-function parseCliArgs(argv: string[]): ParsedArgs {
+export function parseCliArgs(argv: string[]): ParsedArgs {
   let name = '';
   let profile = '';
   let withAi = false;
+  let dryRun = false;
+  let force = false;
+  let help = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') {
-      printUsage();
-      process.exit(0);
+      help = true;
     } else if (arg === '--name') {
       name = argv[i + 1] ?? '';
       i++;
@@ -181,7 +217,22 @@ function parseCliArgs(argv: string[]): ParsedArgs {
       profile = arg.slice('--profile='.length);
     } else if (arg === '--with-ai') {
       withAi = true;
+    } else if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--force') {
+      force = true;
     }
+  }
+
+  if (help) {
+    return {
+      name: '',
+      profile: 'api-only',
+      withAi,
+      dryRun,
+      force,
+      help: true,
+    };
   }
 
   const normalizedName = name
@@ -191,28 +242,28 @@ function parseCliArgs(argv: string[]): ParsedArgs {
     .replace(/^-+|-+$/g, '');
 
   if (!normalizedName) {
-    console.error('[init] Erro: argumento --name <nome-do-projeto> é obrigatório.');
-    printUsage();
-    process.exit(1);
+    throw new InitArgumentError('Argumento --name <nome-do-projeto> é obrigatório.');
   }
 
   if (!profile || !(profile in PROFILE_CONFIGS)) {
-    console.error(`[init] Erro: perfil inválido "${profile}".`);
-    printUsage();
-    process.exit(1);
+    throw new InitArgumentError(`Perfil inválido "${profile}".`);
   }
 
   return {
     name: normalizedName,
     profile: profile as ProjectProfile,
     withAi,
+    dryRun,
+    force,
+    help: false,
   };
 }
 
-function removeIfExists(targetPath: string): void {
+function removeIfExists(rootDir: string, relativePath: string): void {
+  const targetPath = join(rootDir, relativePath);
   if (existsSync(targetPath)) {
     rmSync(targetPath, { recursive: true, force: true });
-    console.log(`  [-] Removido: ${targetPath}`);
+    console.log(`  [-] Removido: ${relativePath}`);
   }
 }
 
@@ -357,6 +408,15 @@ function updateHandoff(
   const now = new Date().toISOString();
   const config = PROFILE_CONFIGS[profile];
 
+  let previousNotes = '';
+  if (existsSync(handoffPath)) {
+    const existing = readFileSync(handoffPath, 'utf8').trim();
+    const isDefaultStarterHandoff = existing.includes('outcode-universal-starter');
+    if (existing.length > 0 && !isDefaultStarterHandoff) {
+      previousNotes = `\n---\n\n## Histórico Anterior Preservado\n\n${existing}\n`;
+    }
+  }
+
   const content = `# Handoff Protocol — Memória Viva do Projeto
 
 > **Regra obrigatória (\`AGENTS.md\`):** Leia este arquivo integralmente ao iniciar qualquer sessão. Ao encerrar, execute \`./scripts/verify.sh\` após sua última alteração e atualize este documento antes de passar o bastão.
@@ -400,53 +460,141 @@ function updateHandoff(
 2. Rodar \`bun install\` e \`./scripts/verify.sh\`.
 3. Criar o primeiro domínio real baseado em \`_example\` e remover \`_example\` antes de ativar \`/sdd:iniciar\`.
 4. Executar \`/sdd:iniciar\` e iniciar features com \`/sdd:especificar\`.
-`;
+${previousNotes}`;
 
   mkdirSync(join(rootDir, 'docs'), { recursive: true });
   writeFileSync(handoffPath, content, 'utf8');
 }
 
-function main(): void {
-  const rootDir = resolve(import.meta.dir, '..');
-  const { name, profile, withAi } = parseCliArgs(Bun.argv.slice(2));
-  const config = PROFILE_CONFIGS[profile];
-  const includeAi = withAi || config.defaultWithAi;
+function buildInitPlan(rootDir: string, args: ParsedArgs): InitPlan {
+  const config = PROFILE_CONFIGS[args.profile];
+  const includeAi = args.withAi || config.defaultWithAi;
 
-  console.log(
-    `\n🚀 Inicializando "${name}" com perfil "${profile}" (AI: ${includeAi ? 'sim' : 'não'})...\n`,
-  );
+  const toKeep: string[] = ['packages/shared'];
+  const toRemove: string[] = [];
+  const toCreate: string[] = config.createApps.map((appName) => `apps/${appName}`);
 
   const baseApps: Array<'api' | 'web' | 'mobile'> = ['api', 'web', 'mobile'];
   for (const baseApp of baseApps) {
-    if (!config.keepApps.includes(baseApp)) {
-      removeIfExists(join(rootDir, 'apps', baseApp));
+    const relPath = `apps/${baseApp}`;
+    if (config.keepApps.includes(baseApp)) {
+      toKeep.push(relPath);
+    } else if (existsSync(join(rootDir, relPath))) {
+      toRemove.push(relPath);
     }
   }
 
-  if (!includeAi) {
-    removeIfExists(join(rootDir, 'packages', 'ai'));
+  if (includeAi) {
+    toKeep.push('packages/ai');
+  } else if (existsSync(join(rootDir, 'packages', 'ai'))) {
+    toRemove.push('packages/ai');
   }
 
-  if (!config.keepDockerCompose) {
-    removeIfExists(join(rootDir, 'docker-compose.yml'));
+  if (config.keepDockerCompose) {
+    toKeep.push('docker-compose.yml');
+  } else if (existsSync(join(rootDir, 'docker-compose.yml'))) {
+    toRemove.push('docker-compose.yml');
+  }
+
+  return {
+    name: args.name,
+    profile: args.profile,
+    includeAi,
+    dryRun: args.dryRun,
+    toKeep,
+    toRemove,
+    toCreate,
+  };
+}
+
+function assertNotAlreadyInitialized(rootDir: string, force: boolean, dryRun: boolean): void {
+  if (force || dryRun) {
+    return;
+  }
+
+  const pkgPath = join(rootDir, 'package.json');
+  if (existsSync(pkgPath)) {
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { name?: string };
+    if (pkg.name && pkg.name !== 'outcode-universal-starter') {
+      throw new InitAlreadyInitializedError(pkg.name);
+    }
+  }
+
+  if (existsSync(join(rootDir, 'sdd'))) {
+    throw new InitAlreadyInitializedError('projeto com governança SDD ativa');
+  }
+}
+
+export function runInit(rootDir: string, argv: string[]): InitPlan {
+  const args = parseCliArgs(argv);
+  if (args.help) {
+    console.log(getUsageText());
+    return {
+      name: '',
+      profile: 'api-only',
+      includeAi: false,
+      dryRun: true,
+      toKeep: [],
+      toRemove: [],
+      toCreate: [],
+    };
+  }
+
+  assertNotAlreadyInitialized(rootDir, args.force, args.dryRun);
+  const plan = buildInitPlan(rootDir, args);
+
+  if (args.dryRun) {
+    console.log(`\n[DRY-RUN] Plano de inicialização para "${plan.name}" (${plan.profile}):`);
+    console.log(`  Manter:   ${plan.toKeep.join(', ') || '(nenhum)'}`);
+    console.log(`  Criar:    ${plan.toCreate.join(', ') || '(nenhum)'}`);
+    console.log(`  Remover:  ${plan.toRemove.join(', ') || '(nenhum)'}`);
+    console.log('  Nenhuma alteração foi escrita em disco.\n');
+    return plan;
+  }
+
+  const config = PROFILE_CONFIGS[plan.profile];
+  console.log(
+    `\n🚀 Inicializando "${plan.name}" com perfil "${plan.profile}" (AI: ${plan.includeAi ? 'sim' : 'não'})...\n`,
+  );
+
+  for (const relPath of plan.toRemove) {
+    removeIfExists(rootDir, relPath);
   }
 
   for (const newApp of config.createApps) {
-    ensureSpecializedApp(rootDir, newApp, name, includeAi);
+    ensureSpecializedApp(rootDir, newApp, plan.name, plan.includeAi);
   }
 
-  rewriteNamespaces(join(rootDir, 'apps'), name);
-  rewriteNamespaces(join(rootDir, 'packages'), name);
+  rewriteNamespaces(join(rootDir, 'apps'), plan.name);
+  rewriteNamespaces(join(rootDir, 'packages'), plan.name);
 
   const activeApps = [...config.keepApps, ...config.createApps];
   const primaryApp = activeApps[0] ?? 'api';
-  updateRootPackageJson(rootDir, name, primaryApp);
-  updateHandoff(rootDir, name, profile, includeAi, activeApps);
+  updateRootPackageJson(rootDir, plan.name, primaryApp);
+  updateHandoff(rootDir, plan.name, plan.profile, plan.includeAi, activeApps);
 
-  console.log(`\n✔ Projeto "${name}" configurado com sucesso!`);
+  console.log(`\n✔ Projeto "${plan.name}" configurado com sucesso!`);
   console.log('  Próximos passos:');
   console.log('    bun install');
   console.log('    ./scripts/verify.sh\n');
+
+  return plan;
 }
 
-main();
+if (import.meta.main) {
+  const rootDir = resolve(import.meta.dir, '..');
+  try {
+    runInit(rootDir, Bun.argv.slice(2));
+  } catch (error) {
+    if (error instanceof InitArgumentError) {
+      console.error(`[init] Erro: ${error.message}`);
+      console.log(getUsageText());
+      process.exit(1);
+    }
+    if (error instanceof InitAlreadyInitializedError) {
+      console.error(`[init] BLOQUEADO: ${error.message}`);
+      process.exit(1);
+    }
+    throw error;
+  }
+}

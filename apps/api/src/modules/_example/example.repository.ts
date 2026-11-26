@@ -1,4 +1,12 @@
-import type { CreateExampleItemInput, ExampleItem, UpdateExampleItemInput } from '@outcode/shared';
+import type {
+  CreateExampleItemInput,
+  ExampleItem,
+  ExampleStatus,
+  UpdateExampleItemInput,
+} from '@outcode/shared';
+import { and, eq } from 'drizzle-orm';
+import type { Database } from '../../shared/db';
+import { exampleItems } from '../../shared/db/schema';
 
 export interface ExampleRepository {
   findAllByTenant(tenantId: string): Promise<ExampleItem[]>;
@@ -6,6 +14,99 @@ export interface ExampleRepository {
   create(tenantId: string, input: CreateExampleItemInput): Promise<ExampleItem>;
   update(tenantId: string, id: string, input: UpdateExampleItemInput): Promise<ExampleItem | null>;
   delete(tenantId: string, id: string): Promise<boolean>;
+}
+
+function mapDrizzleRow(row: typeof exampleItems.$inferSelect): ExampleItem {
+  return {
+    id: row.id,
+    tenantId: row.tenantId,
+    title: row.title,
+    description: row.description ?? undefined,
+    status: row.status as ExampleStatus,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+/**
+ * Implementação PostgreSQL multi-tenant utilizando Drizzle ORM.
+ * Toda consulta e mutação aplica explicitamente `tenant_id` na cláusula WHERE.
+ */
+export class DrizzleExampleRepository implements ExampleRepository {
+  constructor(private readonly db: Database) {}
+
+  async findAllByTenant(tenantId: string): Promise<ExampleItem[]> {
+    const rows = await this.db
+      .select()
+      .from(exampleItems)
+      .where(eq(exampleItems.tenantId, tenantId));
+    return rows.map(mapDrizzleRow);
+  }
+
+  async findById(tenantId: string, id: string): Promise<ExampleItem | null> {
+    const rows = await this.db
+      .select()
+      .from(exampleItems)
+      .where(and(eq(exampleItems.id, id), eq(exampleItems.tenantId, tenantId)))
+      .limit(1);
+    const row = rows[0];
+    return row ? mapDrizzleRow(row) : null;
+  }
+
+  async create(tenantId: string, input: CreateExampleItemInput): Promise<ExampleItem> {
+    const rows = await this.db
+      .insert(exampleItems)
+      .values({
+        tenantId,
+        title: input.title,
+        description: input.description ?? null,
+        status: input.status,
+      })
+      .returning();
+
+    const created = rows[0];
+    if (!created) {
+      throw new Error('Falha ao persistir registro example_items');
+    }
+    return mapDrizzleRow(created);
+  }
+
+  async update(
+    tenantId: string,
+    id: string,
+    input: UpdateExampleItemInput,
+  ): Promise<ExampleItem | null> {
+    const patch: Partial<typeof exampleItems.$inferInsert> = {
+      updatedAt: new Date(),
+    };
+    if (input.title !== undefined) {
+      patch.title = input.title;
+    }
+    if (input.description !== undefined) {
+      patch.description = input.description;
+    }
+    if (input.status !== undefined) {
+      patch.status = input.status;
+    }
+
+    const rows = await this.db
+      .update(exampleItems)
+      .set(patch)
+      .where(and(eq(exampleItems.id, id), eq(exampleItems.tenantId, tenantId)))
+      .returning();
+
+    const updated = rows[0];
+    return updated ? mapDrizzleRow(updated) : null;
+  }
+
+  async delete(tenantId: string, id: string): Promise<boolean> {
+    const deleted = await this.db
+      .delete(exampleItems)
+      .where(and(eq(exampleItems.id, id), eq(exampleItems.tenantId, tenantId)))
+      .returning({ id: exampleItems.id });
+
+    return deleted.length > 0;
+  }
 }
 
 export class InMemoryExampleRepository implements ExampleRepository {

@@ -1,13 +1,21 @@
 import { Hono } from 'hono';
 import {
+  DrizzleExampleRepository,
   type ExampleRepository,
   InMemoryExampleRepository,
 } from './modules/_example/example.repository';
 import { createExampleRoutes } from './modules/_example/example.routes';
 import { ExampleService } from './modules/_example/example.service';
-import { checkDatabaseHealth } from './shared/db';
+import { checkDatabaseHealth, getDb } from './shared/db';
 
-export function createApp(exampleRepository: ExampleRepository = new InMemoryExampleRepository()) {
+function resolveDefaultExampleRepository(): ExampleRepository {
+  const db = getDb();
+  return db ? new DrizzleExampleRepository(db) : new InMemoryExampleRepository();
+}
+
+export function createApp(
+  exampleRepository: ExampleRepository = resolveDefaultExampleRepository(),
+) {
   const exampleService = new ExampleService(exampleRepository);
   const exampleRoutes = createExampleRoutes(exampleService);
 

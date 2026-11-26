@@ -1,0 +1,116 @@
+import { afterEach, describe, expect, it } from 'bun:test';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runInit } from './init';
+
+function createTempStarterFixture(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'outcode-init-test-'));
+  mkdirSync(join(dir, 'apps', 'api', 'src'), { recursive: true });
+  mkdirSync(join(dir, 'apps', 'web', 'src'), { recursive: true });
+  mkdirSync(join(dir, 'apps', 'mobile', 'src'), { recursive: true });
+  mkdirSync(join(dir, 'packages', 'shared', 'src'), { recursive: true });
+  mkdirSync(join(dir, 'packages', 'ai', 'src'), { recursive: true });
+  mkdirSync(join(dir, 'docs'), { recursive: true });
+
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      name: 'outcode-universal-starter',
+      scripts: { dev: "bun --filter '@outcode/api' dev" },
+    }),
+    'utf8',
+  );
+  writeFileSync(
+    join(dir, 'apps', 'api', 'package.json'),
+    JSON.stringify({ name: '@outcode/api', dependencies: { '@outcode/shared': 'workspace:*' } }),
+    'utf8',
+  );
+  writeFileSync(
+    join(dir, 'apps', 'web', 'package.json'),
+    JSON.stringify({ name: '@outcode/web', dependencies: { '@outcode/shared': 'workspace:*' } }),
+    'utf8',
+  );
+  writeFileSync(
+    join(dir, 'apps', 'mobile', 'package.json'),
+    JSON.stringify({ name: '@outcode/mobile', dependencies: { '@outcode/shared': 'workspace:*' } }),
+    'utf8',
+  );
+  writeFileSync(
+    join(dir, 'packages', 'shared', 'package.json'),
+    JSON.stringify({ name: '@outcode/shared' }),
+    'utf8',
+  );
+  writeFileSync(
+    join(dir, 'packages', 'ai', 'package.json'),
+    JSON.stringify({ name: '@outcode/ai' }),
+    'utf8',
+  );
+  writeFileSync(join(dir, 'docker-compose.yml'), 'services:\n', 'utf8');
+  writeFileSync(join(dir, 'docs', 'handoff.md'), '# Handoff\n', 'utf8');
+
+  return dir;
+}
+
+describe('scripts/init.ts — Proteções e Dry-Run', () => {
+  const tempDirs: string[] = [];
+
+  afterEach(() => {
+    while (tempDirs.length > 0) {
+      const dir = tempDirs.pop();
+      if (dir && existsSync(dir)) {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it('modo --dry-run planeja alterações sem remover nem modificar arquivos', () => {
+    const dir = createTempStarterFixture();
+    tempDirs.push(dir);
+
+    const plan = runInit(dir, ['--name', 'meu-cli', '--profile', 'cli-tool', '--dry-run']);
+
+    expect(plan.dryRun).toBe(true);
+    expect(plan.toRemove).toContain('apps/api');
+    expect(plan.toRemove).toContain('packages/ai');
+    expect(plan.toCreate).toContain('apps/cli');
+
+    // Garante que nada foi apagado nem alterado no disco
+    expect(existsSync(join(dir, 'apps', 'api'))).toBe(true);
+    expect(existsSync(join(dir, 'packages', 'ai'))).toBe(true);
+    expect(existsSync(join(dir, 'apps', 'cli'))).toBe(false);
+    const rootPkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string };
+    expect(rootPkg.name).toBe('outcode-universal-starter');
+  });
+
+  it('bloqueia reinicialização quando projeto já foi inicializado sem --force', () => {
+    const dir = createTempStarterFixture();
+    tempDirs.push(dir);
+
+    runInit(dir, ['--name', 'acme-api', '--profile', 'api-only']);
+
+    expect(() => runInit(dir, ['--name', 'outro-projeto', '--profile', 'cli-tool'])).toThrow(
+      /já foi inicializado/i,
+    );
+
+    // Garante que apps/api não foi destruído
+    expect(existsSync(join(dir, 'apps', 'api'))).toBe(true);
+  });
+
+  it('preserva histórico anterior do handoff quando reexecutado com --force', () => {
+    const dir = createTempStarterFixture();
+    tempDirs.push(dir);
+
+    runInit(dir, ['--name', 'acme-api', '--profile', 'api-only']);
+    writeFileSync(
+      join(dir, 'docs', 'handoff.md'),
+      '# Handoff\n\nDecisão crítica: manter gateway X.\n',
+      'utf8',
+    );
+
+    runInit(dir, ['--name', 'acme-api', '--profile', 'api-only', '--force']);
+
+    const handoff = readFileSync(join(dir, 'docs', 'handoff.md'), 'utf8');
+    expect(handoff).toContain('Decisão crítica: manter gateway X.');
+  });
+});

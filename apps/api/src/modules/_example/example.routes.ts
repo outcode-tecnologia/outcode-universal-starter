@@ -5,24 +5,12 @@ import {
   updateExampleItemSchema,
 } from '@outcode/shared';
 import { Hono } from 'hono';
+import { requireTenantAuth, type TenantAuthEnv } from '../../shared/auth/tenant-context';
 import { ExampleNotFoundError, type ExampleService } from './example.service';
 
-type ExampleRouteEnv = {
-  Variables: {
-    tenantId: string;
-  };
-};
-
 export function createExampleRoutes(service: ExampleService) {
-  return new Hono<ExampleRouteEnv>()
-    .use('*', async (c, next) => {
-      const tenantId = c.req.header('x-tenant-id')?.trim();
-      if (!tenantId) {
-        return c.json({ error: 'Header x-tenant-id é obrigatório' }, 400);
-      }
-      c.set('tenantId', tenantId);
-      await next();
-    })
+  return new Hono<TenantAuthEnv>()
+    .use('*', requireTenantAuth())
     .get('/', async (c) => {
       const items = await service.listByTenant(c.get('tenantId'));
       return c.json({ data: items }, 200);

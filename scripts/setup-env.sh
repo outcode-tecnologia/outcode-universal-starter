@@ -110,8 +110,9 @@ if [ -n "$SDD_V1_TAG" ]; then
   echo "  -> Fixando versão compatível v1.x: $SDD_V1_TAG"
   git -C "$SDD_DIR" checkout --quiet "$SDD_V1_TAG"
 else
-  echo "  [aviso] Nenhuma tag v1.* encontrada; atualizando branch padrão."
-  git -C "$SDD_DIR" pull --ff-only
+  echo "[setup-env] ERRO: nenhuma tag v1.* encontrada em $SDD_DIR." >&2
+  echo "  Fallback automático para v2.x/main desabilitado por segurança de compatibilidade." >&2
+  exit 1
 fi
 
 echo "==> [3/4] Configurando PATH do sdd-plugin e gerenciando skills globais..."

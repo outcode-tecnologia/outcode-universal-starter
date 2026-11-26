@@ -122,18 +122,20 @@ O script `scripts/setup-env.sh` é idempotente e:
 Se ainda houver dúvida sobre qual perfil escolher ou sobre o nível de complexidade adequado (Essencial, Profissional, Avançado ou Agentic), peça à IA para seguir a skill `.agents/skills/project-discovery/SKILL.md` antes de inicializar. Em seguida, execute o bootstrap informando o nome do projeto, o perfil escolhido e, opcionalmente, `--with-ai`:
 
 ```bash
-bun run init --name <projeto> --profile <perfil> [--with-ai]
+bun run init --name <projeto> --profile <perfil> [--with-ai] [--dry-run] [--force]
 ```
 
 Exemplo:
 
 ```bash
+bun run init --name acme-crm --profile web-saas --with-ai --dry-run
 bun run init --name acme-crm --profile web-saas --with-ai
 ```
 
 O comando `init`:
 
-- Atualiza o nome do projeto em `package.json`, renomeia os namespaces `@outcode/*` para `@<projeto>/*` e atualiza `docs/handoff.md`;
+- Suporta `--dry-run` para pré-visualizar o que será mantido, criado ou removido antes de alterar arquivos, e bloqueia reinicialização acidental em projetos já configurados (exigindo `--force`);
+- Atualiza o nome do projeto em `package.json`, renomeia os namespaces `@outcode/*` para `@<projeto>/*` e preserva histórico prévio em `docs/handoff.md`;
 - Mantém apenas os diretórios de `apps/*` e `packages/*` exigidos pelo perfil escolhido;
 - Gera automaticamente um `src/index.ts` e um `src/index.test.ts` válido (`bun:test`) nos perfis especializados para que `./scripts/verify.sh` funcione de imediato;
 - Remove apps/packages não utilizados (preservando `packages/ai` sempre que `--with-ai` for informado).
