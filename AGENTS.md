@@ -141,27 +141,29 @@ Portanto, ao operar com **Antigravity CLI**, **Codex CLI** ou qualquer outro age
 
 ---
 
-## 10. Protocolo de Handoff (`docs/handoff.md` e `./scripts/verify.sh`)
+## 10. Protocolo de Handoff, Documentação & Versionamento Obrigatório
 
-Para garantir continuidade sem perda de contexto entre sessões e entre agentes diferentes:
+Para garantir rastreabilidade completa e continuidade entre sessões e entre agentes diferentes:
 
 ### Ao iniciar qualquer sessão
 
 1. Leia `AGENTS.md` (este arquivo).
-2. Leia `docs/handoff.md` integralmente para absorver estado atual, decisões arquiteturais, pendências e bloqueios.
+2. Leia `docs/handoff.md` e `CHANGELOG.md` para absorver estado atual, versão vigente, decisões arquiteturais e pendências.
 3. Leia `apps/api/src/modules/_example/` antes de criar ou alterar módulos de backend.
 
 ### Ao encerrar qualquer sessão (Obrigatório)
 
-1. Execute a suíte completa de verificação na raiz do repositório:
+1. **Documentação:** Atualize `README.md` (se fluxo/comandos/perfis mudarem), `.agents/skills/` (se padrões mudarem) e `docs/handoff.md` com:
+   - Arquivos/módulos criados ou alterados na sessão;
+   - Resultado exato da última execução de `./scripts/verify.sh`;
+   - Próximos passos prioritários, decisões tomadas e eventuais riscos/pendências.
+2. **Versionamento SemVer + `CHANGELOG.md`:** Registre **sempre** todas as alterações entregues em `CHANGELOG.md` (seguindo Keep a Changelog) e atualize a versão em `package.json` (`PATCH` para correções, `MINOR` para novas funcionalidades retrocompatíveis, `MAJOR` para breaking changes).
+3. **Verificação obrigatória:** Execute a suíte completa na raiz do repositório após a última alteração:
 
    ```bash
    ./scripts/verify.sh
    ```
 
    (Executa `bun run typecheck`, `bun run lint` com Biome e `bun test` em todos os workspaces ativos.)
-2. Atualize `docs/handoff.md` registrando objetivamente:
-   - Arquivos/módulos criados ou alterados na sessão;
-   - Resultado exato da última execução de `./scripts/verify.sh`;
-   - Próximos passos prioritários, decisões tomadas e eventuais riscos/pendências.
-3. **Nunca** finalize uma sessão sem executar `./scripts/verify.sh` após a última alteração e atualizar `docs/handoff.md`.
+4. **Commit & Tag:** Crie commits claros (Conventional Commits), gere a tag SemVer correspondente (`git tag -a vX.Y.Z -m "..."`) ao fechar entregas/versões e publique branch + tags no GitHub (`git push origin main --tags`).
+5. **Nunca** finalize uma sessão sem executar `./scripts/verify.sh` após a última edição, atualizar `CHANGELOG.md` + `docs/handoff.md` e sincronizar o GitHub.

@@ -36,7 +36,9 @@ Antes de executar `bun run init`, o repositório contém todos os módulos base 
 ```text
 outcode-universal-starter/
 ├── AGENTS.md                           # Constituição de engenharia da OutCode (leitura obrigatória)
+├── CHANGELOG.md                        # Histórico de versões SemVer (Keep a Changelog)
 ├── README.md                           # Guia completo de uso, arquitetura, perfis e prompts
+├── biome.json                          # Configuração do linter e formatter Biome
 ├── package.json                        # Raiz do monorepo (Bun Workspaces: apps/*, packages/*)
 ├── tsconfig.base.json                  # Configuração TypeScript base compartilhada pelo monorepo
 ├── bunfig.toml                         # Configuração do runtime e test runner do Bun
