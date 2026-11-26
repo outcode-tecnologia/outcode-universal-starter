@@ -44,6 +44,7 @@
       "dependencies": {
         "@outcode/shared": "workspace:*",
         "openai": "^4.77.0",
+        "zod": "^3.24.1",
       },
     },
     "packages/shared": {

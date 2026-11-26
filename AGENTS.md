@@ -95,7 +95,7 @@ HTTP Request -> *.routes.ts (validação + auth/tenant) -> *.service.ts (regras 
 - Toda chamada a LLMs, embeddings, tool calling ou agentes em runtime da aplicação deve passar **exclusivamente** por `packages/ai`.
 - `packages/ai` fornece uma interface abstrata padronizada sobre o protocolo compatível com **OpenAI SDK**, permitindo roteamento transparente entre **LiteLLM**, **OpenRouter** ou provedores compatíveis apenas via variáveis de ambiente (`AI_BASE_URL`, `AI_API_KEY`, `AI_DEFAULT_MODEL`).
 - **Proibido:** Instanciar SDKs proprietários diretamente em `apps/*` ou fora de `packages/ai`.
-- Prompts estruturados, políticas de retry/fallback e parsing de saídas estruturadas (validado com schemas de `packages/shared/src/schemas/`) devem ser consumidos por meio da abstração de `packages/ai`.
+- **Controles em runtime (não só em prompt):** saídas estruturadas devem ser validadas via `completeStructured()` com schemas Zod; workflows agentic devem impor `timeoutMs`, `maxRetries`, `maxTokens`, telemetria `onUsage` e limites anti-loop (`runWithGuardrails`).
 
 ---
 
@@ -115,7 +115,9 @@ Todo desenvolvimento deve seguir estritamente o ciclo **Red -> Green -> Refactor
 ## 8. Progressive Disclosure Skills (`.agents/skills/`)
 
 - Mantenha instruções especializadas por domínio/stack em `.agents/skills/<skill>/SKILL.md` para não sobrecarregar o contexto base.
-- Antes de atuar em uma área coberta por uma skill relevante (ex.: criação de módulos API, migrations Drizzle, deploy Docker Swarm), leia apenas o `SKILL.md` correspondente.
+- Antes de atuar em uma área coberta por uma skill relevante (ex.: triagem de novo projeto/legado em `project-discovery`, criação de módulos API em `create-module`, migrations Drizzle em `db-migration`, deploy Docker Swarm em `deploy-swarm`), leia apenas o `SKILL.md` correspondente.
+- **Trava de segurança para Brownfield / Legacy / ZIP:** Ao receber código externo ou repositório legado desconhecido, **nunca** execute `bun install`, scripts ou binários antes de inspecionar estaticamente `package.json` (`scripts`, `postinstall`), hooks e configurações por comandos maliciosos, iniciando governança via `sdd-adotar`.
+- **Proporcionalidade (Anti-Overengineering):** Aplique complexidade proporcional ao perfil — projetos Nível 1 (`web-static`, `cli-tool`, `mobile-standalone`) não devem receber infraestrutura pesada (Postgres/Redis/Auth complexa) sem necessidade real.
 
 ---
 

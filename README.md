@@ -42,7 +42,7 @@ outcode-universal-starter/
 ├── bunfig.toml                         # Configuração do runtime e test runner do Bun
 ├── .env.example                        # Variáveis de ambiente modelo (DB, Auth, LiteLLM/OpenRouter)
 ├── .agents/                            # Recursos exclusivos para agentes de IA
-│   └── skills/                         # Progressive Disclosure Skills carregadas sob demanda por domínio
+│   └── skills/                         # Progressive Disclosure Skills (project-discovery, create-module, db-migration, deploy-swarm)
 ├── docs/                               # Ponte inicial de documentação operacional
 │   └── handoff.md                      # Memória viva inicial até a ativação do SDD (/sdd:iniciar)
 ├── scripts/                            # Automação de máquina, bootstrap e validação contínua
@@ -117,9 +117,9 @@ O script `scripts/setup-env.sh` é idempotente e:
 
 > Caso esteja no mesmo terminal aberto antes do setup, recarregue o shell (`source ~/.bashrc` ou `source ~/.zshrc`).
 
-### Passo 3 — Inicializar o perfil do projeto (`bun run init`)
+### Passo 3 — Triagem e inicialização do perfil (`project-discovery` -> `bun run init`)
 
-Execute o bootstrap informando o nome do projeto, o perfil escolhido e, opcionalmente, `--with-ai`:
+Se ainda houver dúvida sobre qual perfil escolher ou sobre o nível de complexidade adequado (Essencial, Profissional, Avançado ou Agentic), peça à IA para seguir a skill `.agents/skills/project-discovery/SKILL.md` antes de inicializar. Em seguida, execute o bootstrap informando o nome do projeto, o perfil escolhido e, opcionalmente, `--with-ai`:
 
 ```bash
 bun run init --name <projeto> --profile <perfil> [--with-ai]
