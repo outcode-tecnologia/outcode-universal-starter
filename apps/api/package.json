@@ -13,7 +13,7 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
-    "@hono/zod-validator": "^0.4.1",
+    "@hono/zod-validator": "^0.9.1",
     "@outcode/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.6.14",

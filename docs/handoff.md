@@ -6,37 +6,36 @@
 
 ## Fase Atual
 
-- **Projeto:** `outcode-universal-starter` (**v1.0.1** — Pós-Auditoria & Endurecimento)
+- **Projeto:** `outcode-universal-starter` (**v1.0.2** — Correção de Vulnerabilidades de Dependências)
 - **Perfil ativo:** `template-full` (workspaces `apps/api`, `apps/web`, `apps/mobile`, `packages/shared`, `packages/ai`)
-- **Objetivo corrente:** Correções integrais da auditoria ponta a ponta aplicadas, testadas com Biome/TypeScript/`bun test`, versionadas (`v1.0.1`) e prontas para publicação.
+- **Objetivo corrente:** Vulnerabilidades de `bun audit` (zod ALTA + esbuild MODERADA) corrigidas na branch `claude/changes`, suíte 100% verde, versionadas (`v1.0.2`). Pendente: merge em `main`, tag `v1.0.2` e push.
 
 ---
 
 ## Último Agente / Modelo
 
-- **Agente:** Antigravity
-- **Data / Hora:** 2026-11-27 18:00 (-03:00)
+- **Agente:** Claude Code (Opus 4.8)
+- **Data / Hora:** 2026-11-27 21:30 (-03:00)
 
 ---
 
 ## Status do `./scripts/verify.sh`
 
 - **Status:** `PASSOU (100% VERDE)`
-- **Última execução:** `./scripts/verify.sh` validado na versão `1.0.1`, incluindo testes de conformidade Biome nos perfis `cli-tool` e `worker-pipeline` gerados pelo `scripts/init.ts`.
+- **Última execução:** `./scripts/verify.sh` 100% verde na versão `1.0.2` após migração para `zod` v4 (typecheck, Biome e 25 testes). `bun audit`: 0 vulnerabilidades.
 
 ---
 
 ## Últimas Alterações Realizadas
 
-- Corrigido `scripts/init.ts` para gerar `tsconfig.json` e ordenação de imports compatíveis com `biome check .` em todos os perfis especializados e `--with-ai`.
-- Adicionados `secureHeaders()`, `cors()`, `bodyLimit()` (1 MB) e `onError()` em `apps/api/src/app.ts` + validação de força/placeholder de `AUTH_SECRET` em produção em `tenant-context.ts`.
-- Adicionado `.github/workflows/ci.yml` e checagem de `git`/`curl` em `scripts/setup-env.sh`.
-- Alinhados `AGENTS.md`, `README.md`, `create-module/SKILL.md`, `db-migration/SKILL.md` e `deploy-swarm/SKILL.md` com a estrutura real do starter.
-- Ampliada cobertura de testes (`scripts/init.test.ts`, `example.test.ts` com `DrizzleExampleRepository`, `packages/ai/src/index.test.ts`) e atualizados `CHANGELOG.md` + `package.json` (`1.0.1`).
+- **Segurança (v1.0.2):** `zod` migrado para `^4.6.7` em `packages/shared` e `packages/ai` (corrige GHSA-mrhx-c7xc-m3w5, ALTA); `@hono/zod-validator` → `^0.9.1` (compat zod v4) em `apps/api`; `overrides.esbuild = ^0.25.0` na raiz (corrige GHSA-67mh-4wv8-2f99, MODERADA, dev-only de `drizzle-kit`).
+- Validado `bun --filter @outcode/api db:generate` com o novo esbuild e suíte completa 100% verde; `bun audit` zerado.
+- Atualizados `CHANGELOG.md`, `package.json` (`1.0.2`) e este handoff.
 
 ---
 
 ## Próximos Passos Recomendados
 
-1. Para novos produtos, clonar `outcode-tecnologia/outcode-universal-starter` (`git clone --depth=1`, preferencialmente em `~/workspace/` no WSL2), rodar `./scripts/setup-env.sh`, usar `.agents/skills/project-discovery/SKILL.md` e executar `bun run init`.
-2. Acompanhar o primeiro workflow de CI em `.github/workflows/ci.yml` após o push de `v1.0.1`.
+1. Revisar o diff da branch `claude/changes`, merge `--no-ff` em `main`, criar tag `git tag -a v1.0.2` e `git push origin main --tags` (atualiza o CI com o starter sem vulnerabilidades).
+2. Avaliar, em sessão própria, o salto de `typescript` 5.9.x → 7.0.x (port nativo) e, opcionalmente, `openai` 4.x → 7.x — ambos majors fora do escopo desta correção.
+3. Para novos produtos, clonar `outcode-tecnologia/outcode-universal-starter` (`git clone --depth=1`, preferencialmente em `~/workspace/` no WSL2), rodar `./scripts/setup-env.sh`, usar `.agents/skills/project-discovery/SKILL.md` e executar `bun run init`.
