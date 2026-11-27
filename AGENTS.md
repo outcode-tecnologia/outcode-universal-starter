@@ -33,14 +33,12 @@ O repositório adota **Bun Workspaces** configurados em `package.json` (`"worksp
 - `apps/*`: Aplicações executáveis e pontos de entrada habilitados pelo perfil selecionado no `init`.
 - `packages/*`: Bibliotecas internas compartilhadas:
   - `packages/shared`: Contratos Zod em `packages/shared/src/schemas/`, tipos inferidos, enums e erros de domínio (Single Source of Truth).
-  - `packages/db`: Schema do banco, índices, migrations e cliente de conexão (acesso restrito à camada `repository`).
   - `packages/ai`: Cliente abstrato de IA compatível com OpenAI SDK (roteamento via LiteLLM / OpenRouter).
-  - `packages/ui`: Componentes visuais e tokens de design system compartilhados.
-  - `packages/config`: Configurações compartilhadas (TypeScript, Biome lint/format).
+  - _Pacotes opcionais criados sob demanda (quando o projeto evoluir para múltiplos apps compartilhando UI/DB/Config):_ `packages/db`, `packages/ui`, `packages/config`. No starter inicial, a camada Drizzle ORM + PostgreSQL reside em `apps/api/src/shared/db/`.
 
 **Regras de dependência:**
 
-- `apps/*` podem importar de `packages/*`, mas **nunca** diretamente de outro `apps/*`.
+- `apps/*` podem importar de `packages/*`, mas **nunca** código de runtime diretamente de outro `apps/*` (única exceção permitida: `import type { AppType } from '@outcode/api'` para clientes Hono RPC tipados).
 - `packages/shared` deve permanecer puro e agnóstico de runtime, sem depender de `packages/db`, `packages/ai` ou `packages/ui`.
 
 ---

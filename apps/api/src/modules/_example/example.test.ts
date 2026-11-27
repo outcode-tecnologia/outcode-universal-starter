@@ -1,28 +1,42 @@
-import { beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { ExampleItem } from '@outcode/shared';
 import { createApp } from '../../app';
-import { createAuthToken } from '../../shared/auth/tenant-context';
-import { InMemoryExampleRepository } from './example.repository';
+import {
+  AuthSecretInvalidError,
+  AuthSecretMissingError,
+  createAuthToken,
+} from '../../shared/auth/tenant-context';
+import type { Database } from '../../shared/db';
+import { DrizzleExampleRepository, InMemoryExampleRepository } from './example.repository';
 
 describe('Example Module — Auth, Adversarial Tenant Isolation & CRUD', () => {
   const testSecret = 'test-auth-secret-min-32-characters-long';
   const tenantA = 'tenant-alpha';
   const tenantB = 'tenant-beta';
+  const originalNodeEnv = process.env.NODE_ENV;
+  const originalAuthSecret = process.env.AUTH_SECRET;
 
   let app: ReturnType<typeof createApp>;
   let tokenA: string;
   let tokenB: string;
 
   beforeEach(() => {
+    process.env.NODE_ENV = 'test';
     process.env.AUTH_SECRET = testSecret;
     app = createApp(new InMemoryExampleRepository());
     tokenA = createAuthToken({ sub: 'user-a', tenantId: tenantA }, testSecret);
     tokenB = createAuthToken({ sub: 'user-b', tenantId: tenantB }, testSecret);
   });
 
-  it('deve responder 200 OK em GET /health com status do banco', async () => {
+  afterEach(() => {
+    process.env.NODE_ENV = originalNodeEnv;
+    process.env.AUTH_SECRET = originalAuthSecret;
+  });
+
+  it('deve responder 200 OK em GET /health com status do banco e headers de segurança', async () => {
     const res = await app.request('/health');
     expect(res.status).toBe(200);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
 
     const body = (await res.json()) as {
       status: string;
@@ -32,6 +46,45 @@ describe('Example Module — Auth, Adversarial Tenant Isolation & CRUD', () => {
     expect(body.status).toBe('ok');
     expect(body.service).toBe('@outcode/api');
     expect(['connected', 'unconfigured']).toContain(body.database);
+  });
+
+  it('deve rejeitar AUTH_SECRET ausente, curta ou placeholder em produção', () => {
+    process.env.NODE_ENV = 'production';
+
+    process.env.AUTH_SECRET = '';
+    expect(() => createAuthToken({ sub: 'u1', tenantId: 't1' })).toThrow(AuthSecretMissingError);
+
+    process.env.AUTH_SECRET = 'short-secret';
+    expect(() => createAuthToken({ sub: 'u1', tenantId: 't1' })).toThrow(AuthSecretInvalidError);
+
+    process.env.AUTH_SECRET = 'change-me-to-a-secure-random-secret-min-32-chars';
+    expect(() => createAuthToken({ sub: 'u1', tenantId: 't1' })).toThrow(AuthSecretInvalidError);
+  });
+
+  it('deve mascarar erros internos inesperados em produção (500 sem vazar detalhes)', async () => {
+    process.env.NODE_ENV = 'production';
+    process.env.AUTH_SECRET = testSecret;
+
+    const brokenRepo = {
+      findAllByTenant: async () => {
+        throw new Error('relation "secret_internal_table" does not exist');
+      },
+      findById: async () => null,
+      create: async () => {
+        throw new Error('not implemented');
+      },
+      update: async () => null,
+      delete: async () => false,
+    };
+
+    const brokenApp = createApp(brokenRepo);
+    const res = await brokenApp.request('/api/examples', {
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+
+    expect(res.status).toBe(500);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toBe('Erro interno do servidor');
   });
 
   it('deve rejeitar requisição sem token Bearer (401)', async () => {
@@ -149,5 +202,69 @@ describe('Example Module — Auth, Adversarial Tenant Isolation & CRUD', () => {
       headers: { authorization: `Bearer ${tokenA}` },
     });
     expect(deleteResA.status).toBe(200);
+  });
+
+  it('DrizzleExampleRepository mapeia linhas e exige cláusula where em todas as operações', async () => {
+    const now = new Date('2026-11-27T12:00:00.000Z');
+    const row = {
+      id: crypto.randomUUID(),
+      tenantId: tenantA,
+      title: 'Row DB',
+      description: null,
+      status: 'active',
+      createdAt: now,
+      updatedAt: now,
+    };
+    const whereCalls: unknown[] = [];
+
+    const mockDb = {
+      select: () => ({
+        from: () => ({
+          where: (clause: unknown) => {
+            whereCalls.push(clause);
+            return Object.assign(Promise.resolve([row]), {
+              limit: async () => [row],
+            });
+          },
+        }),
+      }),
+      insert: () => ({
+        values: () => ({
+          returning: async () => [row],
+        }),
+      }),
+      update: () => ({
+        set: () => ({
+          where: (clause: unknown) => {
+            whereCalls.push(clause);
+            return {
+              returning: async () => [row],
+            };
+          },
+        }),
+      }),
+      delete: () => ({
+        where: (clause: unknown) => {
+          whereCalls.push(clause);
+          return {
+            returning: async () => [{ id: row.id }],
+          };
+        },
+      }),
+    } as unknown as Database;
+
+    const repo = new DrizzleExampleRepository(mockDb);
+    const list = await repo.findAllByTenant(tenantA);
+    const single = await repo.findById(tenantA, row.id);
+    const created = await repo.create(tenantA, { title: 'Row DB', status: 'active' });
+    const updated = await repo.update(tenantA, row.id, { title: 'Row DB' });
+    const deleted = await repo.delete(tenantA, row.id);
+
+    expect(list[0]?.description).toBeUndefined();
+    expect(single?.id).toBe(row.id);
+    expect(created.createdAt).toBe(now.toISOString());
+    expect(updated?.updatedAt).toBe(now.toISOString());
+    expect(deleted).toBe(true);
+    expect(whereCalls).toHaveLength(4);
   });
 });

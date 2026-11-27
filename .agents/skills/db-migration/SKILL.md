@@ -1,10 +1,10 @@
 ---
 
 name: db-migration
-description: Regras e fluxo oficial para alterar schemas do Drizzle ORM em packages/db, garantindo id UUID, tenant_id indexado, timestamps e geração/revisão segura de migrations SQL.
+description: Regras e fluxo oficial para alterar schemas do Drizzle ORM em apps/api/src/shared/db/ (ou packages/db quando extraído), garantindo id UUID, tenant_id indexado, timestamps e geração/revisão segura de migrations SQL.
 ---
 
-# Skill: Database Migration (`packages/db` + Drizzle ORM)
+# Skill: Database Migration (Drizzle ORM)
 
 Use esta skill sempre que criar ou modificar tabelas, índices ou relacionamentos no banco de dados via Drizzle ORM.
 
@@ -12,7 +12,7 @@ Use esta skill sempre que criar ou modificar tabelas, índices ou relacionamento
 
 ## Regras Obrigatórias de Schema
 
-Toda tabela multi-tenant definida em `packages/db/src/schema/` **deve** conter obrigatoriamente:
+Toda tabela multi-tenant definida em `apps/api/src/shared/db/schema.ts` (ou `packages/db/src/schema/` quando extraído em monorepos maiores) **deve** conter obrigatoriamente:
 
 1. **Chave primária UUID:**
 
@@ -49,10 +49,9 @@ Toda tabela multi-tenant definida em `packages/db/src/schema/` **deve** conter o
 
 ## Fluxo de Alteração e Geração de Migration
 
-### 1. Editar o Schema em `packages/db`
+### 1. Editar o Schema em `apps/api/src/shared/db/`
 
-- Crie ou atualize o arquivo da entidade em `packages/db/src/schema/<dominio>.ts`.
-- Exporte a tabela e relações em `packages/db/src/schema/index.ts`.
+- Crie ou atualize a tabela em `apps/api/src/shared/db/schema.ts` (ou módulos exportados por ele e referenciados em `apps/api/drizzle.config.ts`).
 - Mantenha a compatibilidade com os schemas Zod correspondentes em `packages/shared/src/schemas/`.
 
 ### 2. Gerar a Migration SQL
@@ -65,7 +64,7 @@ bun --filter @outcode/api db:generate
 
 ### 3. Revisão Obrigatória do SQL Gerado (Antes de Aplicar)
 
-**Nunca** aplique uma migration às cegas. Abra o arquivo `.sql` recém-gerado na pasta de migrations e verifique:
+**Nunca** aplique uma migration às cegas. Abra o arquivo `.sql` recém-gerado em `apps/api/drizzle/` e verifique:
 
 - `CREATE TABLE` inclui `id` UUID, `tenant_id` `NOT NULL`, `created_at` e `updated_at`?
 - Os índices `CREATE INDEX ... ON ... ("tenant_id")` foram gerados corretamente?

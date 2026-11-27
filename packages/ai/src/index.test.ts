@@ -47,6 +47,38 @@ describe('@outcode/ai', () => {
     expect(usages[0]?.totalTokens).toBe(20);
   });
 
+  it('retorna string vazia quando o modelo devolve conteúdo nulo e aborta por timeoutMs', async () => {
+    const emptyClient = createAIClient({
+      client: {
+        chat: {
+          completions: {
+            create: async () => ({
+              choices: [{ message: { content: null } }],
+            }),
+          },
+        },
+      },
+    });
+    expect(await emptyClient.complete('Teste vazio')).toBe('');
+
+    const slowClient = createAIClient({
+      timeoutMs: 20,
+      client: {
+        chat: {
+          completions: {
+            create: async (_params, options) =>
+              new Promise((_resolve, reject) => {
+                options?.signal?.addEventListener('abort', () => {
+                  reject(new Error('ABORTED_BY_TIMEOUT'));
+                });
+              }),
+          },
+        },
+      },
+    });
+    await expect(slowClient.complete('Teste lento')).rejects.toThrow('ABORTED_BY_TIMEOUT');
+  });
+
   it('valida saída estruturada com Zod em completeStructured() inclusive com markdown fences', async () => {
     const schema = z.object({
       priority: z.enum(['low', 'high']),

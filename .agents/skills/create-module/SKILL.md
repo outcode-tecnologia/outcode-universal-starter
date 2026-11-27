@@ -29,7 +29,7 @@ Crie `packages/shared/src/schemas/<dominio>.schema.ts` **antes** de criar rotas,
 - **Nunca** inclua `tenant_id` como campo editável no payload de entrada do cliente (`CreateInput` / `UpdateInput`); o `tenantId` vem exclusivamente do contexto autenticado.
 - Reexporte o módulo no barrel `packages/shared/src/schemas/index.ts` (e `packages/shared/src/index.ts`).
 
-### 2. Tabela Drizzle em `packages/db` (se houver persistência nova)
+### 2. Tabela Drizzle em `apps/api/src/shared/db/schema.ts` (se houver persistência nova)
 
 Consulte a skill `.agents/skills/db-migration/SKILL.md` para criar a tabela com:
 
@@ -62,7 +62,7 @@ Execute `bun test apps/api/src/modules/<dominio>/<dominio>.test.ts` e confirme q
 
 ### 5. Implementar `<dominio>.repository.ts` (Persistência pura)
 
-- **Única camada** autorizada a importar `packages/db`.
+- **Única camada** autorizada a importar `apps/api/src/shared/db/` (ou `packages/db`).
 - Todo método (`findById`, `list`, `create`, `update`, `delete`) **deve** receber `tenantId: string` como argumento obrigatório.
 - Toda query SQL/Drizzle **deve** aplicar `eq(table.tenantId, tenantId)` na cláusula `where` (em `update` e `delete`, use `and(eq(table.id, id), eq(table.tenantId, tenantId))`).
 - Não coloque regras de negócio nem objetos HTTP aqui.
@@ -71,7 +71,7 @@ Execute `bun test apps/api/src/modules/<dominio>/<dominio>.test.ts` e confirme q
 
 - Recebe o repository (e dependências como logger/AI client) por injeção de dependência.
 - Orquestra validações de negócio, invariantes de domínio, chamadas a `packages/ai` e outros repositories.
-- **Proibido:** importar `packages/db`, escrever queries ou manipular `Context` do Hono.
+- **Proibido:** importar `apps/api/src/shared/db/` / `packages/db`, escrever queries ou manipular `Context` do Hono.
 
 ### 7. Implementar `<dominio>.routes.ts` (Hono RPC + `@hono/zod-validator`)
 

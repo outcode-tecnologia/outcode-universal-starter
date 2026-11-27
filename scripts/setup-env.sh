@@ -37,6 +37,13 @@ case "$OS_NAME" in
     ;;
 esac
 
+for required_cmd in git curl; do
+  if ! command -v "$required_cmd" >/dev/null 2>&1; then
+    echo "[setup-env] ERRO: '$required_cmd' não encontrado no PATH. Instale '$required_cmd' antes de continuar." >&2
+    exit 1
+  fi
+done
+
 ensure_path_line() {
   local rc_file="$1"
   local line="$2"

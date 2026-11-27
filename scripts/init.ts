@@ -307,17 +307,14 @@ function ensureSpecializedApp(
     dependencies,
   };
 
-  const tsConfig = {
-    extends: '../../tsconfig.base.json',
-    include: ['src'],
-  };
+  const tsConfigContent = '{\n  "extends": "../../tsconfig.base.json",\n  "include": ["src"]\n}\n';
 
   const pascalName = toPascalCase(appName);
   const validateFn = `validate${pascalName}Payload`;
 
   const entrySource = [
-    `import { type CreateExampleItemInput, createExampleItemSchema } from '@${projectNamespace}/shared';`,
     ...(includeAi ? [`import { createAIClient } from '@${projectNamespace}/ai';`] : []),
+    `import { type CreateExampleItemInput, createExampleItemSchema } from '@${projectNamespace}/shared';`,
     '',
     `export function ${validateFn}(input: CreateExampleItemInput): CreateExampleItemInput {`,
     '  return createExampleItemSchema.parse(input);',
@@ -347,7 +344,7 @@ function ensureSpecializedApp(
   ].join('\n');
 
   writeFileSync(join(appDir, 'package.json'), `${JSON.stringify(pkgJson, null, 2)}\n`, 'utf8');
-  writeFileSync(join(appDir, 'tsconfig.json'), `${JSON.stringify(tsConfig, null, 2)}\n`, 'utf8');
+  writeFileSync(join(appDir, 'tsconfig.json'), tsConfigContent, 'utf8');
   writeFileSync(join(srcDir, 'index.ts'), entrySource, 'utf8');
   writeFileSync(join(srcDir, 'index.test.ts'), testSource, 'utf8');
 

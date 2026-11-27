@@ -61,7 +61,7 @@ No `docker-stack.yml` (seção `deploy.labels` do serviço exposto):
 Toda aplicação HTTP em `apps/api` (ou serviço web/worker com probe HTTP) deve expor `GET /health`:
 
 - Retorna HTTP `200 OK` com payload JSON estruturado (ex.: `{ "status": "ok", "timestamp": "..." }`).
-- Deve verificar dependências críticas (ex.: ping leve no banco em `packages/db`) quando aplicável, retornando `503` se indisponível.
+- Deve verificar dependências críticas (ex.: ping leve no banco via `checkDatabaseHealth()` em `apps/api/src/shared/db/`) quando aplicável, retornando `503` se indisponível.
 - Configure no `docker-stack.yml` o `healthcheck` do serviço consultando `http://127.0.0.1:3000/health` (via `wget -qO-` ou `bun -e "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"`), garantindo que o Swarm só direcione tráfego após o container responder `200 OK`.
 - Após o deploy, valide externamente via HTTPS:
 

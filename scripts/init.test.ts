@@ -1,8 +1,18 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { runInit } from './init';
+
+const REPO_ROOT = resolve(import.meta.dir, '..');
 
 function createTempStarterFixture(): string {
   const dir = mkdtempSync(join(tmpdir(), 'outcode-init-test-'));
@@ -13,37 +23,56 @@ function createTempStarterFixture(): string {
   mkdirSync(join(dir, 'packages', 'ai', 'src'), { recursive: true });
   mkdirSync(join(dir, 'docs'), { recursive: true });
 
+  copyFileSync(join(REPO_ROOT, 'biome.json'), join(dir, 'biome.json'));
+  copyFileSync(join(REPO_ROOT, '.gitignore'), join(dir, '.gitignore'));
+
   writeFileSync(
     join(dir, 'package.json'),
-    JSON.stringify({
-      name: 'outcode-universal-starter',
-      scripts: { dev: "bun --filter '@outcode/api' dev" },
-    }),
+    `${JSON.stringify(
+      {
+        name: 'outcode-universal-starter',
+        scripts: { dev: "bun --filter '@outcode/api' dev" },
+      },
+      null,
+      2,
+    )}\n`,
     'utf8',
   );
   writeFileSync(
     join(dir, 'apps', 'api', 'package.json'),
-    JSON.stringify({ name: '@outcode/api', dependencies: { '@outcode/shared': 'workspace:*' } }),
+    `${JSON.stringify(
+      { name: '@outcode/api', dependencies: { '@outcode/shared': 'workspace:*' } },
+      null,
+      2,
+    )}\n`,
     'utf8',
   );
   writeFileSync(
     join(dir, 'apps', 'web', 'package.json'),
-    JSON.stringify({ name: '@outcode/web', dependencies: { '@outcode/shared': 'workspace:*' } }),
+    `${JSON.stringify(
+      { name: '@outcode/web', dependencies: { '@outcode/shared': 'workspace:*' } },
+      null,
+      2,
+    )}\n`,
     'utf8',
   );
   writeFileSync(
     join(dir, 'apps', 'mobile', 'package.json'),
-    JSON.stringify({ name: '@outcode/mobile', dependencies: { '@outcode/shared': 'workspace:*' } }),
+    `${JSON.stringify(
+      { name: '@outcode/mobile', dependencies: { '@outcode/shared': 'workspace:*' } },
+      null,
+      2,
+    )}\n`,
     'utf8',
   );
   writeFileSync(
     join(dir, 'packages', 'shared', 'package.json'),
-    JSON.stringify({ name: '@outcode/shared' }),
+    `${JSON.stringify({ name: '@outcode/shared' }, null, 2)}\n`,
     'utf8',
   );
   writeFileSync(
     join(dir, 'packages', 'ai', 'package.json'),
-    JSON.stringify({ name: '@outcode/ai' }),
+    `${JSON.stringify({ name: '@outcode/ai' }, null, 2)}\n`,
     'utf8',
   );
   writeFileSync(join(dir, 'docker-compose.yml'), 'services:\n', 'utf8');
@@ -52,7 +81,24 @@ function createTempStarterFixture(): string {
   return dir;
 }
 
-describe('scripts/init.ts — Proteções e Dry-Run', () => {
+function runBiomeCheck(cwd: string): { exitCode: number; output: string } {
+  const binDir = join(REPO_ROOT, 'node_modules', '.bin');
+  const proc = Bun.spawnSync([process.execPath, 'x', 'biome', 'check', '.'], {
+    cwd,
+    env: {
+      ...process.env,
+      PATH: `${binDir}:${process.env.PATH ?? ''}`,
+    },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  return {
+    exitCode: proc.exitCode,
+    output: `${proc.stdout.toString()}\n${proc.stderr.toString()}`,
+  };
+}
+
+describe('scripts/init.ts — Proteções, Dry-Run e Conformidade Biome', () => {
   const tempDirs: string[] = [];
 
   afterEach(() => {
@@ -112,5 +158,23 @@ describe('scripts/init.ts — Proteções e Dry-Run', () => {
 
     const handoff = readFileSync(join(dir, 'docs', 'handoff.md'), 'utf8');
     expect(handoff).toContain('Decisão crítica: manter gateway X.');
+  });
+
+  it('gera arquivos compatíveis com biome check . no perfil cli-tool', () => {
+    const dir = createTempStarterFixture();
+    tempDirs.push(dir);
+
+    runInit(dir, ['--name', 'audit-cli', '--profile', 'cli-tool']);
+    const biome = runBiomeCheck(dir);
+    expect(biome.exitCode).toBe(0);
+  });
+
+  it('gera arquivos e imports ordenados compatíveis com biome check . no perfil worker-pipeline (com AI)', () => {
+    const dir = createTempStarterFixture();
+    tempDirs.push(dir);
+
+    runInit(dir, ['--name', 'audit-worker', '--profile', 'worker-pipeline']);
+    const biome = runBiomeCheck(dir);
+    expect(biome.exitCode).toBe(0);
   });
 });

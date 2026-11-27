@@ -22,16 +22,37 @@ export class AuthSecretMissingError extends Error {
   }
 }
 
+export class AuthSecretInvalidError extends Error {
+  constructor(reason: string) {
+    super(`AUTH_SECRET inválida para produção: ${reason}`);
+    this.name = 'AuthSecretInvalidError';
+  }
+}
+
 const DEV_FALLBACK_SECRET = 'dev-insecure-auth-secret-do-not-use-in-prod';
+const PLACEHOLDER_SECRET = 'change-me-to-a-secure-random-secret-min-32-chars';
+const MIN_PRODUCTION_SECRET_LENGTH = 32;
 const DEFAULT_TTL_SECONDS = 3600;
 
 function resolveAuthSecret(explicitSecret?: string): string {
   const configured = explicitSecret?.trim() || process.env.AUTH_SECRET?.trim();
+  const isProduction = process.env.NODE_ENV === 'production';
+
   if (configured) {
+    if (isProduction) {
+      if (configured === PLACEHOLDER_SECRET) {
+        throw new AuthSecretInvalidError('não utilize o valor placeholder de .env.example');
+      }
+      if (configured.length < MIN_PRODUCTION_SECRET_LENGTH) {
+        throw new AuthSecretInvalidError(
+          `deve possuir ao menos ${MIN_PRODUCTION_SECRET_LENGTH} caracteres`,
+        );
+      }
+    }
     return configured;
   }
 
-  if (process.env.NODE_ENV === 'production') {
+  if (isProduction) {
     throw new AuthSecretMissingError();
   }
 

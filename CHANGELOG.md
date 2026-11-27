@@ -4,6 +4,29 @@ Todas as alterações relevantes neste repositório são documentadas neste arqu
 
 ---
 
+## [1.0.1] — 2026-11-27
+
+Correções pós-auditoria ponta a ponta cobrindo funcionalidade pós-`init`, alinhamento documental, segurança HTTP/auth, testes e CI.
+
+### Corrigido
+
+- **`scripts/init.ts`:** corrigida a formatação de `tsconfig.json` (`"include": ["src"]`), a ordenação alfabética de imports quando `packages/ai` está ativo (`@<proj>/ai` antes de `@<proj>/shared`) e a preservação inline do campo `workspaces` em `package.json`, garantindo que `./scripts/verify.sh` (Biome) passe imediatamente após inicializar qualquer perfil especializado.
+- **Documentação & Skills:** removida menção ao `bunfig.toml` inexistente em `README.md`, corrigidos os nomes reais dos arquivos em `apps/api/src/modules/_example/` (`example.*.ts`), atualizados os prompts de `cms-plugin` (`apps/plugin`) e `iot-firmware` (`apps/firmware`), e alinhados `AGENTS.md`, `db-migration/SKILL.md`, `create-module/SKILL.md` e `deploy-swarm/SKILL.md` com a estrutura real (`apps/api/src/shared/db/` e pacotes opcionais sob demanda + exceção _type-only_ de `AppType` para Hono RPC).
+
+### Segurança
+
+- **`apps/api/src/shared/auth/tenant-context.ts`:** validação estrita em `NODE_ENV=production` exigindo `AUTH_SECRET` com mínimo de 32 caracteres e bloqueando o valor placeholder de `.env.example` (`AuthSecretInvalidError`).
+- **`apps/api/src/app.ts`:** adicionados middlewares `secureHeaders()`, `cors()` configurável via `ALLOWED_ORIGINS`, `bodyLimit()` (1 MB) e `onError()` mascarando detalhes internos em respostas `500`.
+- **`scripts/setup-env.sh`:** checagem explícita de `git` e `curl` antes da execução.
+
+### Adicionado
+
+- **CI/CD:** adicionado workflow `.github/workflows/ci.yml` executando `bun install --frozen-lockfile`, `./scripts/verify.sh` e smoke check de `bun run init --dry-run`.
+- **Testes:** adicionados testes automatizados de conformidade Biome no `scripts/init.test.ts` (`cli-tool` e `worker-pipeline`), testes unitários do `DrizzleExampleRepository`, headers de segurança, erro 500 mascarado e validação de `AUTH_SECRET` em `example.test.ts`, e testes de resposta nula/`timeoutMs` em `packages/ai/src/index.test.ts`.
+- **DX:** adicionada dica de produtividade WSL2 (clone em filesystem nativo Linux) no `README.md`.
+
+---
+
 ## [1.0.0] — 2026-11-26
 
 Primeira versão estável e validada do `outcode-universal-starter` publicada em `outcode-tecnologia/outcode-universal-starter`.

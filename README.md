@@ -41,47 +41,45 @@ outcode-universal-starter/
 ├── biome.json                          # Configuração do linter e formatter Biome
 ├── package.json                        # Raiz do monorepo (Bun Workspaces: apps/*, packages/*)
 ├── tsconfig.base.json                  # Configuração TypeScript base compartilhada pelo monorepo
-├── bunfig.toml                         # Configuração do runtime e test runner do Bun
-├── .env.example                        # Variáveis de ambiente modelo (DB, Auth, LiteLLM/OpenRouter)
+├── .env.example                        # Variáveis de ambiente modelo (DB, Auth, CORS, AI/LiteLLM)
+├── .github/
+│   └── workflows/
+│       └── ci.yml                      # GitHub Actions executando ./scripts/verify.sh e smoke check
 ├── .agents/                            # Recursos exclusivos para agentes de IA
 │   └── skills/                         # Progressive Disclosure Skills (project-discovery, create-module, db-migration, deploy-swarm)
 ├── docs/                               # Ponte inicial de documentação operacional
 │   └── handoff.md                      # Memória viva inicial até a ativação do SDD (/sdd:iniciar)
 ├── scripts/                            # Automação de máquina, bootstrap e validação contínua
 │   ├── setup-env.sh                    # Bootstrap idempotente da máquina (Bun + sdd-plugin + skills)
-│   ├── init.ts                         # CLI de inicialização (--name, --profile, [--with-ai])
+│   ├── init.ts                         # CLI de inicialização (--name, --profile, [--with-ai], [--dry-run], [--force])
+│   ├── init.test.ts                    # Testes automatizados do bootstrap e conformidade Biome
 │   └── verify.sh                       # Gate obrigatório (typecheck, lint e bun test)
-├── apps/                               # Aplicações executáveis (podadas conforme o --profile)
-│   ├── api/                            # Backend HTTP em Bun com Repository Pattern
+├── apps/                               # Aplicações executáveis (mantidas/criadas conforme o --profile)
+│   ├── api/                            # Backend HTTP em Bun + Hono RPC + Drizzle ORM
+│   │   ├── drizzle.config.ts
 │   │   ├── package.json
 │   │   └── src/
-│   │       ├── index.ts                # Entrypoint do servidor HTTP
+│   │       ├── app.ts                  # Hono app (secureHeaders, CORS, bodyLimit, /health, AppType)
+│   │       ├── index.ts                # Entrypoint Bun.serve
+│   │       ├── shared/
+│   │       │   ├── auth/tenant-context.ts  # Bearer HMAC-SHA256 + bloqueio de tenant spoofing
+│   │       │   └── db/                 # Drizzle ORM + PostgreSQL (schema.ts, index.ts)
 │   │       └── modules/
 │   │           └── _example/           # Referência canônica oficial de módulo de backend
-│   │               ├── _example.routes.ts      # Validação Zod + extração de tenantId/auth + HTTP
-│   │               ├── _example.service.ts     # Regras de negócio puras (sem HTTP nem SQL)
-│   │               ├── _example.repository.ts  # Acesso exclusivo a packages/db com filtro tenant_id
-│   │               └── _example.test.ts        # Suíte TDD (contrato, domínio e isolamento multi-tenant)
-│   ├── web/                            # Aplicação Web (SaaS dinâmico ou site estático)
-│   ├── mobile/                         # Aplicativo Mobile (Expo / React Native)
-│   ├── cli/                            # Ferramenta de linha de comando em Bun
-│   ├── worker/                         # Workers, filas e pipelines assíncronos em background
-│   ├── extension/                      # Extensão de navegador (Manifest V3)
-│   ├── desktop/                        # Aplicação Desktop multiplataforma
-│   ├── mcp/                            # Servidor MCP (Model Context Protocol) para ferramentas/agentes
-│   ├── whatsapp/                       # Bot e automação de mensageria WhatsApp (webhooks/sessão/fluxos)
-│   ├── game/                           # Jogo 2D (loop, sprites, física e cena em Canvas/WebGL)
-│   ├── plugin/                         # Plugin/extensão modular para CMS (hooks, blocos e admin UI)
-│   └── firmware/                       # Firmware embarcado IoT e bridge de telemetria/comandos
+│   │               ├── example.routes.ts      # Validação Zod + auth/tenant context + HTTP
+│   │               ├── example.service.ts     # Regras de negócio puras (sem HTTP nem SQL)
+│   │               ├── example.repository.ts  # DrizzleExampleRepository & InMemoryExampleRepository
+│   │               └── example.test.ts        # Suíte TDD + testes adversariais multi-tenant
+│   ├── web/                            # Stub tipado e testável para aplicação Web
+│   └── mobile/                         # Stub tipado e testável para aplicação Mobile
+│   # Perfis especializados criam sob demanda em apps/: cli, worker, extension, desktop, mcp, whatsapp, game, plugin, firmware
 └── packages/                           # Bibliotecas internas compartilhadas
-    ├── shared/                         # Single Source of Truth agnóstico de runtime
+    ├── shared/                         # Single Source of Truth agnóstico de runtime (sempre ativo)
     │   ├── package.json
     │   └── src/
     │       └── schemas/                # Contratos Zod obrigatórios antes de criar rotas, UIs ou workers
-    ├── db/                             # Cliente de banco, schema (com tenant_id indexado) e migrations
-    ├── ai/                             # Cliente abstrato de IA (OpenAI SDK -> LiteLLM / OpenRouter)
-    ├── ui/                             # Design system e componentes de interface reutilizáveis
-    └── config/                         # Presets compartilhados de TypeScript, linter e formatter
+    └── ai/                             # Cliente abstrato de IA (OpenAI SDK -> LiteLLM/OpenRouter + guardrails)
+    # Pacotes opcionais sob demanda: packages/db, packages/ui, packages/config (criados apenas se o projeto evoluir para múltiplos consumidores)
 ```
 
 ---
@@ -91,6 +89,8 @@ outcode-universal-starter/
 ### Passo 1 — Clonar sem histórico Git
 
 Use `--depth=1` para baixar apenas o estado atual do starter e iniciar um repositório Git limpo para o seu produto:
+
+> **Dica de produtividade (WSL2):** Clone seus projetos dentro do filesystem nativo do Linux (ex.: `~/workspace/meu-projeto`) em vez de `/mnt/c/` ou `/mnt/f/`. O `tsc --noEmit` e o `bun install` chegam a ser **10x a 20x mais rápidos** fora do NTFS/DrvFs.
 
 ```bash
 git clone --depth=1 <URL_DO_REPOSITORIO_STARTER> meu-projeto
@@ -220,8 +220,8 @@ O starter foi projetado para extrair o máximo de cada ferramenta de IA sem degr
 | **`mcp-server`**<br>Servidor Model Context Protocol expondo tools, resources e prompts            | `apps/mcp`, `packages/shared`, `packages/db`, `packages/ai`, `packages/config`, `.agents/skills/`, `docs/`, `scripts/`                                                          | `apps/api`, `apps/web`, `apps/mobile`, `apps/cli`, `apps/worker`, `apps/extension`, `apps/desktop`, `apps/whatsapp`, `apps/game`, `apps/plugin`, `apps/firmware`, `packages/ui`                                                   | `Leia AGENTS.md e docs/handoff.md. Estamos construindo um servidor Model Context Protocol no perfil mcp-server (apps/mcp + packages/shared, db e ai). Defina primeiro todos os schemas Zod de inputs/outputs das tools, resources e prompts em packages/shared/src/schemas/, separe transporte MCP -> service -> repository quando houver persistência (sempre com tenant_id indexado), encapsule chamadas a modelos em packages/ai e implemente tudo em TDD com bun test. Ao final, rode ./scripts/verify.sh e atualize docs/handoff.md.`             |
 | **`whatsapp-bot`**<br>Agente conversacional e automação de atendimento no WhatsApp                | `apps/whatsapp`, `packages/shared`, `packages/db`, `packages/ai`, `packages/config`, `.agents/skills/`, `docs/`, `scripts/`                                                     | `apps/api`, `apps/web`, `apps/mobile`, `apps/cli`, `apps/worker`, `apps/extension`, `apps/desktop`, `apps/mcp`, `apps/game`, `apps/plugin`, `apps/firmware`, `packages/ui`                                                        | `Leia AGENTS.md e docs/handoff.md. Estamos construindo um bot no perfil whatsapp-bot (apps/whatsapp + packages/shared, db e ai). Modele primeiro os schemas Zod de webhooks, mensagens, sessões e intenções em packages/shared/src/schemas/, separe handlers de entrada -> service -> repository com isolamento estrito por tenant_id indexado, roteie LLMs exclusivamente por packages/ai (LiteLLM/OpenRouter) e aplique TDD com bun test. Ao final, rode ./scripts/verify.sh e atualize docs/handoff.md.`                                            |
 | **`game-2d`**<br>Jogo 2D browser/Bun (loop, entidades, colisões, áudio e HUD)                     | `apps/game`, `packages/shared`, `packages/ui`, `packages/config`, `.agents/skills/`, `docs/`, `scripts/` _(+ `packages/ai` com `--with-ai`)_                                    | `apps/api`, `apps/web`, `apps/mobile`, `apps/cli`, `apps/worker`, `apps/extension`, `apps/desktop`, `apps/mcp`, `apps/whatsapp`, `apps/plugin`, `apps/firmware`, `packages/db`, `packages/ai` _(sem `--with-ai`)_                 | `Leia AGENTS.md e docs/handoff.md. Estamos desenvolvendo um jogo 2D no perfil game-2d (apps/game + packages/shared + packages/ui). Defina primeiro os schemas Zod de configurações de fase, entidades, save state e placar em packages/shared/src/schemas/, mantenha a simulação/física desacoplada da renderização em apps/game para ser testável em TDD com bun test e use packages/ui para HUD/menus. Ao finalizar, execute ./scripts/verify.sh e atualize docs/handoff.md.`                                                                        |
-| **`cms-plugin`**<br>Plugin/módulo para CMS (hooks, blocos customizados, painel admin)             | `apps/plugin`, `packages/shared`, `packages/ui`, `packages/config`, `.agents/skills/`, `docs/`, `scripts/` _(+ `packages/ai` com `--with-ai`)_                                  | `apps/api`, `apps/web`, `apps/mobile`, `apps/cli`, `apps/worker`, `apps/extension`, `apps/desktop`, `apps/mcp`, `apps/whatsapp`, `apps/game`, `apps/firmware`, `packages/db`, `packages/ai` _(sem `--with-ai`)_                   | `Leia AGENTS.md e docs/handoff.md. Estamos criando um plugin de CMS no perfil cms-plugin (apps/cms-plugin + packages/shared + packages/ui). Modele primeiro os schemas Zod de configuração do plugin, campos de blocos e payloads de hooks em packages/shared/src/schemas/, separe lógica pura de domínio dos adaptadores do CMS em apps/cms-plugin, reutilize packages/ui no admin e teste em TDD com bun test. Ao encerrar, rode ./scripts/verify.sh e atualize docs/handoff.md.`                                                                    |
-| **`iot-firmware`**<br>Firmware embarcado IoT e bridge/telemetria com dispositivos                 | `apps/firmware`, `packages/shared`, `packages/config`, `.agents/skills/`, `docs/`, `scripts/` _(+ `packages/ai` com `--with-ai`)_                                               | `apps/api`, `apps/web`, `apps/mobile`, `apps/cli`, `apps/worker`, `apps/extension`, `apps/desktop`, `apps/mcp`, `apps/whatsapp`, `apps/game`, `apps/plugin`, `packages/db`, `packages/ui`, `packages/ai` _(sem `--with-ai`)_      | `Leia AGENTS.md e docs/handoff.md. Estamos iniciando um projeto embarcado no perfil iot-firmware (apps/iot-firmware + packages/shared). Defina primeiro os contratos Zod de telemetria, comandos, provisionamento e payloads MQTT/HTTP em packages/shared/src/schemas/, mantenha parsers/protocolos isolados e testáveis em TDD com bun test no gateway/simulador e documente decisões de hardware em docs/handoff.md após rodar ./scripts/verify.sh.`                                                                                                 |
+| **`cms-plugin`**<br>Plugin/módulo para CMS (hooks, blocos customizados, painel admin)             | `apps/plugin`, `packages/shared`, `packages/ui`, `packages/config`, `.agents/skills/`, `docs/`, `scripts/` _(+ `packages/ai` com `--with-ai`)_                                  | `apps/api`, `apps/web`, `apps/mobile`, `apps/cli`, `apps/worker`, `apps/extension`, `apps/desktop`, `apps/mcp`, `apps/whatsapp`, `apps/game`, `apps/firmware`, `packages/db`, `packages/ai` _(sem `--with-ai`)_                   | `Leia AGENTS.md e docs/handoff.md. Estamos criando um plugin de CMS no perfil cms-plugin (apps/plugin + packages/shared + packages/ui). Modele primeiro os schemas Zod de configuração do plugin, campos de blocos e payloads de hooks em packages/shared/src/schemas/, separe lógica pura de domínio dos adaptadores do CMS em apps/plugin, reutilize packages/ui no admin e teste em TDD com bun test. Ao encerrar, rode ./scripts/verify.sh e atualize docs/handoff.md.`                                                                            |
+| **`iot-firmware`**<br>Firmware embarcado IoT e bridge/telemetria com dispositivos                 | `apps/firmware`, `packages/shared`, `packages/config`, `.agents/skills/`, `docs/`, `scripts/` _(+ `packages/ai` com `--with-ai`)_                                               | `apps/api`, `apps/web`, `apps/mobile`, `apps/cli`, `apps/worker`, `apps/extension`, `apps/desktop`, `apps/mcp`, `apps/whatsapp`, `apps/game`, `apps/plugin`, `packages/db`, `packages/ui`, `packages/ai` _(sem `--with-ai`)_      | `Leia AGENTS.md e docs/handoff.md. Estamos iniciando um projeto embarcado no perfil iot-firmware (apps/firmware + packages/shared). Defina primeiro os contratos Zod de telemetria, comandos, provisionamento e payloads MQTT/HTTP em packages/shared/src/schemas/, mantenha parsers/protocolos isolados e testáveis em TDD com bun test no gateway/simulador e documente decisões de hardware em docs/handoff.md após rodar ./scripts/verify.sh.`                                                                                                     |
 
 ---
 
