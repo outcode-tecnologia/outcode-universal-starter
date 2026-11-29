@@ -353,6 +353,91 @@ function ensureSpecializedApp(
   );
 }
 
+function getImportGroup(specifier: string): number {
+  if (specifier.startsWith('bun:') || specifier.startsWith('node:')) {
+    return 0;
+  }
+  if (specifier.startsWith('.')) {
+    return 2;
+  }
+  return 1;
+}
+
+function sortTopLevelImports(source: string): string {
+  const lines = source.split('\n');
+  const statements: Array<{ text: string; specifier: string; group: number }> = [];
+  let cursor = 0;
+
+  while (cursor < lines.length) {
+    const line = lines[cursor] ?? '';
+    if (!line.startsWith('import ')) {
+      break;
+    }
+
+    const blockLines = [line];
+    while (!blockLines[blockLines.length - 1]?.includes(' from ') && cursor + 1 < lines.length) {
+      cursor++;
+      blockLines.push(lines[cursor] ?? '');
+    }
+
+    const text = blockLines.join('\n');
+    const match = text.match(/from\s+['"]([^'"]+)['"]\s*;?\s*$/);
+    if (!match?.[1]) {
+      return source;
+    }
+
+    const specifier = match[1];
+    statements.push({
+      text,
+      specifier,
+      group: getImportGroup(specifier),
+    });
+    cursor++;
+  }
+
+  if (statements.length <= 1) {
+    return source;
+  }
+
+  const sorted = [...statements].sort((a, b) => {
+    if (a.group !== b.group) {
+      return a.group - b.group;
+    }
+    return a.specifier < b.specifier ? -1 : a.specifier > b.specifier ? 1 : 0;
+  });
+
+  const rest = lines.slice(cursor).join('\n');
+  const sortedBlock = sorted.map((stmt) => stmt.text).join('\n');
+  return rest.length > 0 ? `${sortedBlock}\n${rest}` : `${sortedBlock}\n`;
+}
+
+function wrapLongImportLines(source: string, maxLength = 100): string {
+  return source
+    .split('\n')
+    .map((line) => {
+      if (line.length <= maxLength) {
+        return line;
+      }
+      const match = line.match(
+        /^(import(?:\s+type)?)\s+\{\s*([^}]+)\s*\}\s+from\s+(['"][^'"]+['"]);?$/,
+      );
+      if (!match?.[1] || !match[2] || !match[3]) {
+        return line;
+      }
+      const prefix = match[1];
+      const specifiers = match[2]
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean);
+      const moduleRef = match[3];
+      if (specifiers.length === 0) {
+        return line;
+      }
+      return `${prefix} {\n${specifiers.map((item) => `  ${item},`).join('\n')}\n} from ${moduleRef};`;
+    })
+    .join('\n');
+}
+
 function rewriteNamespaces(dirPath: string, projectNamespace: string): void {
   if (!existsSync(dirPath)) return;
 
@@ -370,7 +455,10 @@ function rewriteNamespaces(dirPath: string, projectNamespace: string): void {
     if (entry === 'package.json' || entry.endsWith('.ts') || entry.endsWith('.tsx')) {
       const content = readFileSync(fullPath, 'utf8');
       if (content.includes('@outcode/')) {
-        const updated = content.replaceAll('@outcode/', `@${projectNamespace}/`);
+        let updated = content.replaceAll('@outcode/', `@${projectNamespace}/`);
+        if (entry.endsWith('.ts') || entry.endsWith('.tsx')) {
+          updated = wrapLongImportLines(sortTopLevelImports(updated));
+        }
         writeFileSync(fullPath, updated, 'utf8');
       }
     }

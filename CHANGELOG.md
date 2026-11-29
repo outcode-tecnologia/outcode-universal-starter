@@ -4,6 +4,20 @@ Todas as alterações relevantes neste repositório são documentadas neste arqu
 
 ---
 
+## [1.0.3] — 2026-11-29
+
+Auditoria ponta a ponta (funcionalidade, segurança, qualidade, produtividade e governança) com correção de conformidade Biome pós-`init` no perfil `api-only`.
+
+### Corrigido
+
+- **`scripts/init.ts` (`sortTopLevelImports` e `wrapLongImportLines`):** reordena imports top-level e quebra automaticamente linhas de import que ultrapassem 100 colunas após a reescrita de `@outcode/` para `@<projeto>/` em arquivos `.ts`/`.tsx`, garantindo conformidade imediata com `biome check .` independentemente do nome do projeto (ex.: `@audit-api/shared`).
+
+### Adicionado
+
+- **`scripts/init.test.ts`:** novo teste automatizado de conformidade com `biome check .` cobrindo `apps/api/src/modules/_example/` após `runInit` com `--name audit-api --profile api-only --with-ai` (total: 26 testes verdes).
+
+---
+
 ## [1.0.2] — 2026-11-27
 
 Correção das vulnerabilidades de dependências apontadas por `bun audit` na auditoria ponta a ponta.
