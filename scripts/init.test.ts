@@ -177,4 +177,24 @@ describe('scripts/init.ts — Proteções, Dry-Run e Conformidade Biome', () => 
     const biome = runBiomeCheck(dir);
     expect(biome.exitCode).toBe(0);
   });
+
+  it('mantém conformidade com biome check . em apps/api após reescrita de namespace (ex: @audit-api/)', () => {
+    const dir = createTempStarterFixture();
+    tempDirs.push(dir);
+
+    const exampleTargetDir = join(dir, 'apps', 'api', 'src', 'modules', '_example');
+    mkdirSync(exampleTargetDir, { recursive: true });
+    copyFileSync(
+      join(REPO_ROOT, 'apps', 'api', 'src', 'modules', '_example', 'example.routes.ts'),
+      join(exampleTargetDir, 'example.routes.ts'),
+    );
+    copyFileSync(
+      join(REPO_ROOT, 'apps', 'api', 'src', 'modules', '_example', 'example.service.ts'),
+      join(exampleTargetDir, 'example.service.ts'),
+    );
+
+    runInit(dir, ['--name', 'audit-api', '--profile', 'api-only', '--with-ai']);
+    const biome = runBiomeCheck(dir);
+    expect(biome.exitCode).toBe(0);
+  });
 });

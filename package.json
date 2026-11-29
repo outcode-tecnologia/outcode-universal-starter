@@ -1,6 +1,6 @@
 {
   "name": "outcode-universal-starter",
-  "version": "1.0.1",
+  "version": "1.0.3",
   "private": true,
   "workspaces": [
     "apps/*",
@@ -17,5 +17,8 @@
     "@biomejs/biome": "^2.6.9",
     "@types/bun": "latest",
     "typescript": "^5.7.2"
+  },
+  "overrides": {
+    "esbuild": "^0.25.0"
   }
 }

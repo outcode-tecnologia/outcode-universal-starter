@@ -4,6 +4,37 @@ Todas as alterações relevantes neste repositório são documentadas neste arqu
 
 ---
 
+## [1.0.3] — 2026-11-29
+
+Auditoria ponta a ponta (funcionalidade, segurança, qualidade, produtividade e governança) com correção de conformidade Biome pós-`init` no perfil `api-only`.
+
+### Corrigido
+
+- **`scripts/init.ts` (`sortTopLevelImports` e `wrapLongImportLines`):** reordena imports top-level e quebra automaticamente linhas de import que ultrapassem 100 colunas após a reescrita de `@outcode/` para `@<projeto>/` em arquivos `.ts`/`.tsx`, garantindo conformidade imediata com `biome check .` independentemente do nome do projeto (ex.: `@audit-api/shared`).
+
+### Adicionado
+
+- **`scripts/init.test.ts`:** novo teste automatizado de conformidade com `biome check .` cobrindo `apps/api/src/modules/_example/` após `runInit` com `--name audit-api --profile api-only --with-ai` (total: 26 testes verdes).
+
+---
+
+## [1.0.2] — 2026-11-27
+
+Correção das vulnerabilidades de dependências apontadas por `bun audit` na auditoria ponta a ponta.
+
+### Segurança
+
+- **`zod` `^3.24.1` → `^4.6.7`:** corrige **GHSA-mrhx-c7xc-m3w5** (ALTA) — exaustão de memória ao validar coleções restritas superdimensionadas (`<4.6.6`). Atualizado em `packages/shared`, `packages/ai` e, transitivamente, em `apps/api`.
+- **`@hono/zod-validator` `^0.4.1` → `^0.9.1`:** versão compatível com `zod` v4 (peer `^4.2.1`), mantendo a validação de borda em `apps/api`.
+- **`esbuild`:** adicionado campo `overrides` na raiz (`"esbuild": "^0.25.0"`) eliminando **GHSA-67mh-4wv8-2f99** (MODERADA) — presente apenas em `drizzle-kit > esbuild` (devDependency, sem fix upstream, pois `drizzle-kit@0.31.11` ainda empacota `esbuild@0.18.20`). Validado que `bun --filter @outcode/api db:generate` continua gerando migrations normalmente.
+
+### Resultado
+
+- `bun audit`: **0 vulnerabilidades** (antes: 1 alta + 1 moderada).
+- `./scripts/verify.sh`: `typecheck`, `biome check .` e **25 testes** 100% verdes após a migração para `zod` v4.
+
+---
+
 ## [1.0.1] — 2026-11-27
 
 Correções pós-auditoria ponta a ponta cobrindo funcionalidade pós-`init`, alinhamento documental, segurança HTTP/auth, testes e CI.
